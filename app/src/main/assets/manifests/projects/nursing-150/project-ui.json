@@ -7,6 +7,19 @@
       "title": "대시보드",
       "children": [
         {
+          "type": "Trackers",
+          "id": "gate",
+          "locked": true,
+          "props": {
+            "types": [
+              "steps",
+              "sleep",
+              "activity"
+            ],
+            "requireAll": false
+          }
+        },
+        {
           "type": "DataGate",
           "id": "gate",
           "locked": true,

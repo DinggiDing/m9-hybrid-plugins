@@ -89,7 +89,7 @@ class DefaultMetricsRepo(
 
 /**
  * 기본 SeriesRepo 구현: day 단위 버킷으로 그룹핑.
- * - EventStore 우선, 없으면 플러그인에서 단일 소스를 채택해 EventStore에 적재 후 사용.
+ * - Manual 값이 우선이고, Manual이 없는 날짜만 다른 소스로 우선순위에 따라 채움.
  */
 class DefaultSeriesRepo(
   private val plugins: List<Plugin>,
@@ -100,63 +100,67 @@ class DefaultSeriesRepo(
     val type = series.substringBefore('.')
     val now = System.currentTimeMillis()
     val (since, until) = computeBounds(range, now)
-    // Store에서 우선 선택
-    var events = pickFromStore(type, since, until)
-    Log.d("Repos", "SeriesRepo[$type] $events events")
-//    if (events.isEmpty()) {
-//      // Store 비어있으면 플러그인에서 가져와 Store 적재(소스 단일 선택)
-//      val pulled = pullByPriority(type, since, until)
-//      if (pulled.isNotEmpty()) {
-//        val src = pulled.first().source
-//        // 기존 범위/소스 삭제 후 적재
-//        store.delete(type, since, until, source = src)
-//        for (e in pulled) store.write(e)
-//        events = pulled
-//      }
-//    }
+
     val zone = ZoneId.systemDefault()
     val buckets = linkedMapOf<String, Int>()
+
+    // 날짜별 빈 버킷 생성
     var cursor = truncateToDay(since, zone)
     val endDay = truncateToDay(until - 1, zone)
     while (!cursor.isAfter(endDay)) {
       buckets[cursor.toLocalDate().toString()] = 0
       cursor = cursor.plusDays(1)
     }
-    for (e in events) {
-      val key = Instant.ofEpochMilli(e.startMs).atZone(zone).toLocalDate().toString()
-      buckets[key] = (buckets[key] ?: 0) + e.valueNum
-    }
+
+    // 1. Manual 값들로 먼저 채움
+    fillWithManualValues(buckets, type, since, until, zone)
+
+    // 2. Manual 값이 없는 날짜들을 우선순위 순서로 채움
+    fillEmptyDatesWithPriorityOrder(buckets, type, since, until, zone)
+
     return buckets.entries.map { it.key to it.value }
   }
-  private suspend fun pickFromStore(type:String, since:Long, until:Long): List<Event> {
-    // manual 우선
-//    val manual = store.query(type, since, until, source = "manual")
-//    if (manual.isNotEmpty()) return manual
-    // priority 순서로 소스별 조회
-    val order = priority.overrides[type] ?: priority.default
-    Log.e("Test", "SeriesRepo-pickFromStore type=$type order=$order")
-    for (id in order) {
-      val list = store.query(type, since, until, source = id)
-      Log.e("Test", "SeriesRepo-pickFromStore type=$type source=$id list=${list.size}")
-      if (list.isNotEmpty()) {
-        Log.d("Repos", "SeriesRepo[$type] using store($id) with ${list.size} events")
-        return list
+
+  /**
+   * Manual 값들로 버킷을 먼저 채움
+   */
+  private suspend fun fillWithManualValues(buckets: MutableMap<String, Int>, type: String, since: Long, until: Long, zone: ZoneId) {
+    val manualEvents = store.query(type, since, until, source = "manual")
+    Log.d("Repos", "SeriesRepo[$type] found ${manualEvents.size} manual events")
+
+    for (event in manualEvents) {
+      val dateKey = Instant.ofEpochMilli(event.startMs).atZone(zone).toLocalDate().toString()
+      if (buckets.containsKey(dateKey)) {
+        buckets[dateKey] = (buckets[dateKey] ?: 0) + event.valueNum
+        Log.d("Repos", "SeriesRepo[$type] set manual value for $dateKey: ${buckets[dateKey]}")
       }
     }
-    return emptyList()
   }
-  private suspend fun pullByPriority(type:String, since:Long, until:Long): List<Event> {
+
+  /**
+   * Manual 값이 없는(0인) 날짜들을 우선순위 순서로 채움
+   */
+  private suspend fun fillEmptyDatesWithPriorityOrder(buckets: MutableMap<String, Int>, type: String, since: Long, until: Long, zone: ZoneId) {
     val order = priority.overrides[type] ?: priority.default
-    for (id in order) {
-      val p = plugins.find { it.id == id } ?: continue
-      val pulled = runCatching {
-        p.pull(type, since, until)
-      }.getOrElse {
-        emptyList()
+
+    for (sourceId in order) {
+      val sourceEvents = store.query(type, since, until, source = sourceId)
+      Log.d("Repos", "SeriesRepo[$type] found ${sourceEvents.size} events from source: $sourceId")
+
+      // 각 날짜별로 그룹핑
+      val eventsByDate = sourceEvents.groupBy {
+        Instant.ofEpochMilli(it.startMs).atZone(zone).toLocalDate().toString()
       }
-      if (pulled.isNotEmpty()) return pulled
+
+      // Manual 값이 없는(0인) 날짜만 채움
+      for ((dateKey, events) in eventsByDate) {
+        if (buckets[dateKey] == 0) {  // Manual 값이 없는 경우만
+          val totalValue = events.sumOf { it.valueNum }
+          buckets[dateKey] = totalValue
+          Log.d("Repos", "SeriesRepo[$type] filled empty date $dateKey with $totalValue from source: $sourceId")
+        }
+      }
     }
-    return emptyList()
   }
 }
 
