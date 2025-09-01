@@ -18,7 +18,13 @@
             ],
             "requireAll": false
           }
-        },
+        }
+      ]
+    },
+    {
+      "id": "dashboard",
+      "title": "대시보드",
+      "children": [
         {
           "type": "DataGate",
           "id": "gate",

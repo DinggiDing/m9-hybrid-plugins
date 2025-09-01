@@ -20,19 +20,25 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,9 +49,12 @@ import androidx.compose.ui.unit.dp
 import com.example.m9.Node
 import com.example.m9.Repos
 import com.example.m9.UiViewModel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import java.time.ZoneId
 import kotlin.collections.chunked
 import kotlin.collections.forEach
 
@@ -162,6 +171,7 @@ private fun TrackerDetailView(
 ) {
     var seriesData by remember { mutableStateOf<List<Pair<String, Number>>>(emptyList()) }
     val refresh by vm.refresh.collectAsState()
+    var showManual by remember { mutableStateOf(false) }
     // 최근 7일간 일 단위 시계열 로드
     LaunchedEffect(type, refresh) {
         try {
@@ -183,6 +193,10 @@ private fun TrackerDetailView(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(start = 8.dp)
                 )
+                Spacer(modifier = Modifier.weight(1f))
+                if (repos.pluginIds.contains("manual")) {
+                    Button(onClick = { showManual = true }) { Text("수동 입력") }
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
             if (seriesData.isEmpty()) {
@@ -210,6 +224,67 @@ private fun TrackerDetailView(
             }
         }
     }
+    if (showManual) ManualInputDialog(typeId = type, onDismiss = { showManual = false }, repos = repos, vm = vm)
+}
+
+// 수동 입력 다이얼로그: 오늘 날짜 기준 자동 수집값 요약 + 값 입력/저장
+@Composable
+private fun ManualInputDialog(typeId: String, onDismiss: () -> Unit, repos: Repos, vm: UiViewModel) {
+    val now = remember { System.currentTimeMillis() }
+    val dayMs = 24L * 60 * 60 * 1000
+    val start = (now / dayMs) * dayMs
+    val end = start + dayMs
+    var value by remember { mutableStateOf(0) }
+    var overrideExisting by remember { mutableStateOf(true) }
+    var breakdown by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
+    val unit = remember(typeId) { when (typeId) { "steps" -> "steps"; "sleep" -> "min"; "activity" -> "min"; else -> "count" } }
+    LaunchedEffect(typeId, start, end) {
+        breakdown = repos.breakdown.breakdown(typeId, start, end, excludeSources = setOf("manual"))
+    }
+    val dateStr = remember(start) {
+        Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+    }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("수동 입력 - ${getTypeName(typeId)}") },
+        text = {
+            Column {
+                Text("오늘($dateStr) 자동 수집값")
+                if (breakdown.isEmpty()) Text("데이터 없음") else breakdown.forEach { (src, sum) -> Text("- $src: $sum") }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = if (value == 0) "" else value.toString(),
+                    onValueChange = { v -> value = v.toIntOrNull() ?: 0 },
+                    label = { Text("값 ($unit)") }
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = overrideExisting, onCheckedChange = { overrideExisting = it })
+                    Text("기존 수동값 덮어쓰기")
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val s = System.currentTimeMillis()
+                val e = s + 1L
+                val v = value; val o = overrideExisting
+                val tag = "Manual"
+                val scopeLocal = scope
+                scopeLocal.launch {
+                    try {
+                        repos.manual.saveManual(typeId, v, s, e, unit, o)
+                        Log.d(tag, "save success typeId=$typeId, value=$v")
+                        vm.refreshNow()
+                    } catch (t: Throwable) {
+                        Log.e(tag, "save failed typeId=$typeId, error=${t.message}", t)
+                    }
+                }
+                onDismiss()
+            }) { Text("저장") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } }
+    )
 }
 
 /** Material Icons 매핑: 타입별 대표 아이콘 선택 */

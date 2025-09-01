@@ -43,7 +43,8 @@ class MainActivity : ComponentActivity() {
       series = DefaultSeriesRepo(ordered, reg.priority, eventStore),
       breakdown = DefaultBreakdownRepo(eventStore),
       manual = manual,
-      eventStore = eventStore
+      eventStore = eventStore,
+      pluginIds = ordered.map { it.id }.toSet()
     )
 
     // 플러그인 데이터 초기화

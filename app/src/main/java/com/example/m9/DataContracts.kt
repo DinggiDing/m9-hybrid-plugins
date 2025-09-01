@@ -42,5 +42,6 @@ data class Repos(
   val series: SeriesRepo,
   val breakdown: BreakdownRepo,
   val manual: com.example.m9.store.ManualWriteRepo,
-  val eventStore: EventStore
+  val eventStore: EventStore,
+  val pluginIds: Set<String> // 활성 플러그인 ID 집합
 )

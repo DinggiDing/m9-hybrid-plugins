@@ -39,7 +39,6 @@ import com.example.m9.Blocks.TrackerDetailScreen
     }
     registered = true
   }
-  val first = manifest.screens.first()
   MaterialTheme {
     if (registered) {
       val navController = rememberNavController()
@@ -48,6 +47,8 @@ import com.example.m9.Blocks.TrackerDetailScreen
           composable("home") {
             var refreshing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             val pState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+            val screens = manifest.screens
+            var selectedTab by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
             androidx.compose.material3.pulltorefresh.PullToRefreshBox(
               isRefreshing = refreshing,
               onRefresh = {
@@ -57,9 +58,24 @@ import com.example.m9.Blocks.TrackerDetailScreen
               },
               state = pState
             ) {
-              Column(Modifier.fillMaxSize()) {
-//                DebugBar(repos)
-                RenderScreen(first, vm, repos)
+              Scaffold(
+                bottomBar = {
+                  NavigationBar {
+                    screens.forEachIndexed { index, screen ->
+                      NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        label = { Text(screen.title.ifEmpty { screen.id }) },
+                        icon = { Spacer(Modifier.size(0.dp)) }
+                      )
+                    }
+                  }
+                }
+              ) { innerPadding ->
+                Column(Modifier.fillMaxSize().padding(innerPadding)) {
+                  val current = screens.getOrNull(selectedTab) ?: screens.first()
+                  RenderScreen(current, vm, repos)
+                }
               }
             }
           }
