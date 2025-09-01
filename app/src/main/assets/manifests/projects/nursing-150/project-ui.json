@@ -1,0 +1,47 @@
+{
+  "version": "1.0.0",
+  "projectId": "nursing-150",
+  "screens": [
+    {
+      "id": "dashboard",
+      "title": "대시보드",
+      "children": [
+        {
+          "type": "DataGate",
+          "id": "gate",
+          "locked": true,
+          "props": {
+            "types": [
+              "steps",
+              "sleep"
+            ],
+            "requireAll": false
+          }
+        },
+        {
+          "type": "Metrics",
+          "id": "kpi",
+          "query": [
+            {
+              "metric": "steps.sum",
+              "range": "today",
+              "label": "걸음"
+            }
+          ],
+          "actions": [
+            { "type": "manual.openEditor", "typeId": "steps", "label": "수동 입력" }
+          ]
+        },
+        {
+          "type": "SeriesChart",
+          "id": "trend",
+          "query": {
+            "series": "steps.sum",
+            "range": "7d",
+            "groupBy": "date"
+          }
+        }
+      ]
+    }
+  ]
+}

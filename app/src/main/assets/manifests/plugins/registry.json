@@ -1,0 +1,80 @@
+{
+  "version": "1.0.0",
+  "plugins": {
+    "manual": {
+      "enabled": true,
+      "types": [
+        "steps",
+        "sleep",
+        "activity"
+      ]
+    },
+    "health_connect": {
+      "enabled": true,
+      "types": [
+        "steps",
+        "sleep",
+        "activity"
+      ]
+    },
+    "samsung_health": {
+      "enabled": true,
+      "types": [
+        "steps",
+        "sleep",
+        "activity"
+      ]
+    },
+    "device_sensor": {
+      "enabled": true,
+      "types": [
+        "steps"
+      ]
+    },
+    "ext_sample": {
+      "enabled": true,
+      "types": [
+        "steps"
+      ]
+    }
+  },
+  "priority": {
+    "default": [
+      "manual",
+      "device_sensor",
+      "ext_sample",
+      "health_connect",
+      "samsung_health"
+    ],
+    "overrides": {
+      "steps": [
+        "manual",
+        "device_sensor",
+        "ext_sample",
+        "health_connect",
+        "samsung_health"
+      ],
+      "sleep": [
+        "manual",
+        "health_connect",
+        "samsung_health",
+        "device_sensor",
+        "ext_sample"
+      ],
+      "activity": [
+        "manual",
+        "health_connect",
+        "samsung_health",
+        "device_sensor",
+        "ext_sample"
+      ]
+    }
+  },
+  "allowlist": [
+    "manual",
+    "health_connect",
+    "samsung_health",
+    "device_sensor",
+    "ext_sample"
+  ]
+}
